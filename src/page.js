@@ -28,6 +28,13 @@ export const PAGE_HTML = `<!DOCTYPE html>
     </form>
 
     <p id="status" role="status"></p>
+
+    <div class="search">
+      <label for="search" class="visually-hidden">Search notes</label>
+      <input id="search" type="search" maxlength="100" placeholder="Search notes…" autocomplete="off">
+      <span id="result-count" aria-live="polite"></span>
+    </div>
+
     <ul id="notes"></ul>
     <p id="empty" hidden>No notes yet.</p>
   </main>
@@ -41,6 +48,10 @@ const list = document.getElementById("notes");
 const empty = document.getElementById("empty");
 const status = document.getElementById("status");
 const counter = document.getElementById("counter");
+const search = document.getElementById("search");
+const resultCount = document.getElementById("result-count");
+let searchTimer = null;
+let requestNumber = 0;
 
 function showStatus(message) {
   status.textContent = message;
@@ -55,9 +66,13 @@ async function api(path, options = {}) {
   return res.status === 204 ? null : res.json();
 }
 
-function render(notes) {
+function render(notes, total, query) {
   list.replaceChildren();
   empty.hidden = notes.length > 0;
+  empty.textContent = query ? "No notes match your search." : "No notes yet.";
+  resultCount.textContent = query
+    ? notes.length + " of " + total + " notes"
+    : total + (total === 1 ? " note" : " notes");
   for (const note of notes) {
     const li = document.createElement("li");
 
@@ -92,13 +107,22 @@ function render(notes) {
 }
 
 async function load() {
+  // Number each request so a slow, older search can't overwrite a newer one.
+  const thisRequest = ++requestNumber;
+  const query = search.value.trim();
   try {
-    const data = await api("/api/notes");
-    render(data.notes);
+    const data = await api("/api/notes?q=" + encodeURIComponent(query));
+    if (thisRequest === requestNumber) render(data.notes, data.total, data.query);
   } catch (err) {
     showStatus(err.message);
   }
 }
+
+// Search as you type, waiting until typing pauses briefly.
+search.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(load, 250);
+});
 
 input.addEventListener("input", () => {
   counter.textContent = input.value.length + " / 1000";
@@ -151,4 +175,8 @@ li p { margin: 0 0 .5rem; white-space: pre-wrap; word-wrap: break-word; }
 .meta { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: .85rem; }
 .delete { background: transparent; border-color: var(--line); color: inherit; font-size: .85rem; padding: .25rem .7rem; }
 #empty { color: var(--muted); }
+.search { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+.search input { flex: 1; padding: .5rem .6rem; font: inherit; border: 1px solid var(--line); border-radius: 8px; }
+#result-count { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 `;

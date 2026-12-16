@@ -94,11 +94,33 @@ function ensureSchema(db) {
 
 // ---------- API ----------
 
-async function listNotes(env) {
+const MAX_SEARCH_LENGTH = 100;
+
+async function listNotes(url, env) {
+  const query = (url.searchParams.get("q") || "").trim();
+  if (query.length > MAX_SEARCH_LENGTH) {
+    return json({ error: `Search must be ${MAX_SEARCH_LENGTH} characters or fewer.` }, 400);
+  }
+
+  const { total } = await env.DB.prepare("SELECT COUNT(*) AS total FROM notes").first();
+
+  if (!query) {
+    const { results } = await env.DB.prepare(
+      "SELECT id, text, created_at FROM notes ORDER BY id DESC LIMIT 200",
+    ).all();
+    return json({ notes: results, total, query });
+  }
+
+  // Search is case-insensitive and matches anywhere in the note. The search
+  // text goes in as a placeholder, and %, _ and \ are escaped so they're
+  // matched literally instead of acting as wildcards.
+  const pattern = "%" + query.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   const { results } = await env.DB.prepare(
-    "SELECT id, text, created_at FROM notes ORDER BY id DESC LIMIT 200",
-  ).all();
-  return json({ notes: results });
+    "SELECT id, text, created_at FROM notes WHERE text LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 200",
+  )
+    .bind(pattern)
+    .all();
+  return json({ notes: results, total, query });
 }
 
 async function createNote(request, env) {
@@ -163,7 +185,7 @@ export default {
 
       if (url.pathname === "/api/notes") {
         await ensureSchema(env.DB);
-        if (method === "GET") return listNotes(env);
+        if (method === "GET") return listNotes(url, env);
         if (method === "POST") return createNote(request, env);
         return json({ error: "Method not allowed." }, 405);
       }
