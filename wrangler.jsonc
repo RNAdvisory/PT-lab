@@ -1,0 +1,17 @@
+{
+  // Cloudflare reads this file to know what to deploy.
+  // "name" must match the Worker name shown in the Cloudflare dashboard.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pt-lab",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+
+  // Cloudflare's built-in database (D1). No ID is needed: on the first deploy
+  // Cloudflare creates the database automatically and keeps it linked.
+  // Later we'll swap this for the AWS Postgres database via Hyperdrive.
+  "d1_databases": [{ "binding": "DB", "database_name": "pt-lab-notes" }]
+
+  // APP_PASSWORD is a secret. It is NOT in this file. Set it in the Cloudflare
+  // dashboard: Worker → Settings → Variables and Secrets → Add → Secret.
+}
